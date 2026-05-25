@@ -1,0 +1,6 @@
+yt-dlp==2026.5.22
+requests==2.32.3
+pillow==11.1.0
+pytesseract==0.3.13
+beautifulsoup4==4.12.3
+lxml==5.3.0

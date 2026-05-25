@@ -1,0 +1,66 @@
+name: Daily Money100 Report
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_date:
+        description: "Optional report date, format YYYYMMDD. Leave blank to use latest episode found."
+        required: false
+        default: ""
+  schedule:
+    # GitHub cron uses UTC. 16:45 UTC = 00:45 Taiwan time next day.
+    # This covers Taiwan Tue-Sat 00:45 for Mon-Fri programs.
+    - cron: "45 16 * * 1-5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: money100-daily
+  cancel-in-progress: false
+
+jobs:
+  build-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-chi-tra tesseract-ocr-eng
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Money100 cloud pipeline
+        env:
+          MONEY100_TARGET_DATE: ${{ github.event.inputs.target_date }}
+          MONEY100_CHANNEL_URL: "https://www.youtube.com/@ustvmoney100/videos"
+          OCR_EVERY_SECONDS: "15"
+          OCR_FRAME_WIDTH: "960"
+          OCR_MAX_FRAMES_PER_VIDEO: "260"
+          YTDLP_FORMAT: "bv*[height<=360]/best[height<=360]/worst"
+        run: |
+          python scripts/money100_cloud_pipeline.py
+
+      - name: Commit generated reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public data || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update Money100 report"
+            git push
+          fi
